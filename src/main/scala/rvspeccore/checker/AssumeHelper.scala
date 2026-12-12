@@ -68,10 +68,11 @@ object RVI extends AssumeHelper with spec.instset.IBaseInsts {
   // or refer to IBase.scala
   val regImm = AssumeHelper(
     List(ADDI, SLTI, SLTIU, ANDI, ORI, XORI, SLLI, SRLI, SRAI, LUI, AUIPC),
-    List(ADDIW, SLLIW, SRLIW, SRLIW, SRAIW)
+    List(ADDIW, SLLIW, SRLIW, SRAIW)
   )
   val regReg = AssumeHelper(
-    List(ADD, SLT, SLTU, AND, OR, XOR, SLL, SRL, SUB, SRA)
+    List(ADD, SLT, SLTU, AND, OR, XOR, SLL, SRL, SUB, SRA),
+    List(ADDW, SUBW, SLLW, SRLW, SRAW)
   )
   val control = AssumeHelper(
     List(JAL, JALR, BEQ, BNE, BLT, BLTU, BGE, BGEU)
@@ -81,9 +82,8 @@ object RVI extends AssumeHelper with spec.instset.IBaseInsts {
     List(LWU, LD, SD)
   )
   val other = AssumeHelper(
-    // FIXME: FENCE will occurs exception when verify
-    // List(FENCE, ECALL, EBREAK)
-    List(ECALL, EBREAK)
+    // Include FENCE even if verification finds a mismatch; IBase models it as a no-op.
+    List(FENCE, ECALL, EBREAK)
   )
 
   val partition = List(regImm, regReg, control, loadStore, other)

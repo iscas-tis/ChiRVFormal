@@ -50,11 +50,12 @@ trait MExtension extends BaseCore with CommonDecode with MExtensionInsts with Ch
   // : L is the width of the operation in bits: XLEN for DIV[U] and REM[U],
   // : or 32 for DIV[U]W and REM[U]W.
   def opDIV(divisor: UInt, dividend: UInt, L: Int): UInt = {
+    val minimumSigned = (-(BigInt(1) << (L - 1))).S(L.W).asUInt
     MuxCase(
       (divisor.asSInt / dividend.asSInt)(L - 1, 0).asUInt, // (L-1, 0) cut extra bit in double sign bit
       Seq(
-        (dividend === 0.U(L.W))                                                      -> -1.S(L.W).asUInt,
-        (divisor === -(1 << (L - 1)).S(L.W).asUInt && dividend === -1.S(L.W).asUInt) -> -(1 << (L - 1)).S(L.W).asUInt
+        (dividend === 0.U(L.W))                                      -> -1.S(L.W).asUInt,
+        (divisor === minimumSigned && dividend === -1.S(L.W).asUInt) -> minimumSigned
       )
     )
   }
@@ -67,11 +68,12 @@ trait MExtension extends BaseCore with CommonDecode with MExtensionInsts with Ch
     )
   }
   def opREM(divisor: UInt, dividend: UInt, L: Int): UInt = {
+    val minimumSigned = (-(BigInt(1) << (L - 1))).S(L.W).asUInt
     MuxCase(
       (divisor.asSInt % dividend.asSInt).asUInt,
       Seq(
-        (dividend === 0.U(L.W))                                                      -> divisor,
-        (divisor === -(1 << (L - 1)).S(L.W).asUInt && dividend === -1.S(L.W).asUInt) -> 0.U(L.W)
+        (dividend === 0.U(L.W))                                      -> divisor,
+        (divisor === minimumSigned && dividend === -1.S(L.W).asUInt) -> 0.U(L.W)
       )
     )
   }

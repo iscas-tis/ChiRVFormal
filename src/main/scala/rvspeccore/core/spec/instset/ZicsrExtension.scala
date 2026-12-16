@@ -83,7 +83,7 @@ trait ZicsrExtension
     when(isIllegalAccess || !has) {
       raiseException(MExceptionCode.illegalInstruction)
     }
-    isIllegalWrite
+    isIllegalAccess || !has
   }
 
   def doZicsrExtension(singleInst: Inst): Unit = {

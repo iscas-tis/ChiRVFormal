@@ -121,7 +121,8 @@ object RVC extends AssumeHelper with spec.instset.CExtensionInsts {
     List(C_ADDW, C_SUBW)
   )
 
-  val partition: Seq[AssumeHelper] = List(loadStore, control, regImm, regReg)
+  val other = AssumeHelper(List(C_NOP, C_EBREAK))
+  val partition: Seq[AssumeHelper] = List(loadStore, control, regImm, regReg, other)
 }
 
 object RVZicsr extends AssumeHelper with spec.instset.ZicsrExtensionInsts {

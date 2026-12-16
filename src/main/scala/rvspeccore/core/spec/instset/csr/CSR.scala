@@ -591,6 +591,26 @@ class CSR()(implicit config: RVConfig) extends Bundle with IgnoreSeqInBundle {
 
   // val jvt = CSRInfos.jvt.makeUInt
 
+  // CSR comparison order. The instruction decoder uses the full table below.
+  def checkTable: Seq[UInt] = {
+    val machine = Seq(
+      misa, mvendorid, marchid, mimpid, mhartid,
+      // mconfigptr,
+      mstatus, mscratch, mtvec, mcounteren, mip, mie, mepc, mcause, mtval,
+      // mstatush, menvcfg, menvcfgh, mseccfg, mseccfgh,
+      // mcycle, minstret, mcycleh, minstreth, mcountinhibit,
+      // mhpmcounter, mhpmcounterh, mhpmevent, mhpmeventh,
+    )
+    val supervisor = Seq(
+      medeleg, mideleg, scounteren, scause, stvec, sepc, stval,
+      mstatus, mie, mip, // sstatus, sie, sip
+      sscratch, satp,
+      // senvcfg, scountinhibit, stimecmp, stimecmph,
+    )
+    machine ++ (if (config.extensions.S) supervisor else Seq.empty) ++
+      pmpcfg.take(4) ++ pmpaddr.take(4)
+  }
+
   /** Table for all CSR signals in this Bundle CSRs in this table can be read or
     * write
     */

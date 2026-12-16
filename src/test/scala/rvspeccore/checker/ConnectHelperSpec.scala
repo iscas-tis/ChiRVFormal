@@ -14,6 +14,7 @@ class ConnectHelperSpec extends AnyFlatSpec with ChiselScalatestTester {
     val checker = Module(new CheckerWithState(false, None))
     checker.io.instCommit.valid := RegNext(io.valid, false.B)
     checker.io.instCommit.excp  := RegNext(trans.io.commit.exception, false.B)
+    ConnectHelper.makeEventSource() := RegNext(trans.io.event, 0.U.asTypeOf(new ConnectHelper.EventSig()))
     checker.io.instCommit.inst  := RegNext(io.inst)
     checker.io.instCommit.pc    := RegNext(state.pc)
     checker.io.instCommit.npc   := DontCare
@@ -51,9 +52,11 @@ class ConnectHelperSpec extends AnyFlatSpec with ChiselScalatestTester {
     }
   }
 
-  it should "pass RiscvTests with mem check" in {
+  it should "pass RiscvTests with memory and CSR checks" in {
     val testFile        = RiscvTests("rv64ui", "rv64ui-lb.hex")
-    implicit val config = RVConfig(64, functions = Seq("Privileged"), formal = Seq("CheckMem"))
+    implicit val config = RVConfig(
+      64, extensions = "SU", functions = Seq("Privileged"), formal = Seq("CheckMem", "CheckCSRs")
+    )
     test(new CoreTester(new TestCore, testFile.getCanonicalPath())) { c =>
       RiscvTests.stepTest(c, RiscvTests.maxStep)
       RiscvTests.checkReturn(c)

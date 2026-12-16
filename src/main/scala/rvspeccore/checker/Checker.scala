@@ -66,6 +66,7 @@ class CheckerWithState(
   val io = IO(new Bundle {
     val instCommit = Input(InstCommit())
     val state      = Input(State())
+    val event      = Input(new ConnectHelper.EventSig())
     val mem        = if (config.formal.checkMem) Some(Input(MemIO())) else None
     val dtlbmem    = if (config.formal.checkMem && config.functions.tlb) Some(Input(TLBSig())) else None
     val itlbmem    = if (config.formal.checkMem && config.functions.tlb) Some(Input(TLBSig())) else None
@@ -164,12 +165,18 @@ class CheckerWithState(
 
     // next csr:
     if (config.formal.checkCSRs) {
-      io.state.privilege.csr.table.zip(specCore.io.next.privilege.csr.table).map {
-        case (dut, spec) => {
-          assert(regDelay(dut.signal) === regDelay(spec.signal))
-        }
+      io.state.privilege.csr.checkTable.zip(specCore.io.next.privilege.csr.checkTable).foreach {
+        case (dut, spec) => assert(regDelay(dut) === regDelay(spec))
       }
     }
+  }
+  // Check both one-sided and simultaneous synchronous traps.
+  when(regDelay(io.event.valid) || regDelay(specCore.io.event.valid)) {
+    assert(regDelay(io.event.valid) === regDelay(specCore.io.event.valid))
+    assert(regDelay(io.event.intrNO) === regDelay(specCore.io.event.intrNO))
+    assert(regDelay(io.event.cause) === regDelay(specCore.io.event.cause))
+    assert(regDelay(io.event.exceptionPC) === regDelay(specCore.io.event.exceptionPC))
+    assert(regDelay(io.event.exceptionInst) === regDelay(specCore.io.event.exceptionInst))
   }
 
 }
@@ -398,6 +405,7 @@ class CheckerWithResult(
 
   checker.io.instCommit.valid := io.instCommit.valid
   checker.io.instCommit.excp  := io.event.valid
+  checker.io.event            := io.event
   checker.io.instCommit.inst  := io.instCommit.inst
   checker.io.instCommit.pc    := io.instCommit.pc
   checker.io.instCommit.npc   := io.instCommit.npc

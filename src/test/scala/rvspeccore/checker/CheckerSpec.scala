@@ -17,6 +17,7 @@ class CheckerWithStateSpec extends AnyFlatSpec with ChiselScalatestTester {
     val checker = Module(new CheckerWithState(enableReg, None))
     checker.io.instCommit.valid := RegNext(io.valid, false.B)
     checker.io.instCommit.excp  := RegNext(trans.io.commit.exception, false.B)
+    checker.io.event := RegNext(trans.io.event, 0.U.asTypeOf(new ConnectHelper.EventSig()))
     checker.io.instCommit.inst  := RegNext(io.inst)
     checker.io.instCommit.pc    := RegNext(state.pc)
     checker.io.instCommit.npc   := DontCare

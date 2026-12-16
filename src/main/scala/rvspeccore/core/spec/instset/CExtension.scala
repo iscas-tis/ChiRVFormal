@@ -268,7 +268,7 @@ trait CExtension extends BaseCore with CDecode with CExtensionInsts with LoadSto
       case C_SD if config.XLEN == 64 =>
         decodeCS
         imm := zeroExt(reorder((5, 3), (7, 6))(inst, (12, 10), (6, 5)), XLEN)
-        memWrite(getSrc1Reg(cat01(rs1P)), 64.U, getSrc2Reg(cat01(rs2P)))
+        memWrite(getSrc1Reg(cat01(rs1P)) + imm, 64.U, getSrc2Reg(cat01(rs2P)))
       case C_ADDIW if config.XLEN == 64 =>
         decodeCI
         imm := signExt(reorder(5, (4, 0))(inst, 12, (6, 2)), XLEN)

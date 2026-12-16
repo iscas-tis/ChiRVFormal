@@ -130,6 +130,11 @@ object ConnectHelper {
     BoringUtils.addSink(privilege, uniqueIdPrivilege)
     checker.io.state.privilege := privilege
 
+    val event = Wire(new EventSig())
+    event := DontCare
+    BoringUtils.addSink(event, uniqueIdEvent)
+    checker.io.event := event
+
     // mem
     if (config.formal.checkMem) {
       val mem = Wire(MemSig())

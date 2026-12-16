@@ -5,7 +5,7 @@ import chisel3.util._
 import spec._
 import spec.instset._
 import spec.instset.csr._
-import rvspeccore.checker.ArbitraryRegFile
+import rvspeccore.checker.{ArbitraryRegFile, ConnectHelper}
 
 abstract class BaseCore()(implicit val config: RVConfig) extends Module {
   implicit val XLEN: Int = config.XLEN
@@ -121,6 +121,7 @@ class RiscvTrans(singleInstMode: Option[Inst] = None)(implicit config: RVConfig)
     val inst     = Input(UInt(32.W))
     val valid    = Input(Bool())
     val iFetchpc = Output(UInt(XLEN.W))
+    val event    = Output(new ConnectHelper.EventSig())
     val mem      = MemIO()
     val tlb      = if (config.functions.tlb) Some(TLBIO()) else None
     // Processor status
@@ -201,6 +202,17 @@ class RiscvTrans(singleInstMode: Option[Inst] = None)(implicit config: RVConfig)
   io.next     := next
   io.iFetchpc := iFetchpc
   io.commit <> commit
+
+  // Report the executed instruction, including the fetch-translation fallback.
+  // Inactive fields and intrNO are zero for the synchronous exception model.
+  io.event := 0.U.asTypeOf(new ConnectHelper.EventSig())
+  when(commit.exception) {
+    io.event.valid := true.B
+    io.event.cause := Mux(next.privilege.mode === PrivilegeLevel.Supervisor.asUInt,
+                          next.privilege.csr.scause, next.privilege.csr.mcause)
+    io.event.exceptionPC   := now.pc
+    io.event.exceptionInst := inst
+  }
 }
 
 class RiscvCore(singleInstMode: Option[Inst] = None)(implicit config: RVConfig) extends Module {
@@ -211,6 +223,7 @@ class RiscvCore(singleInstMode: Option[Inst] = None)(implicit config: RVConfig) 
     val inst     = Input(UInt(32.W))
     val valid    = Input(Bool())
     val iFetchpc = Output(UInt(XLEN.W))
+    val event    = Output(new ConnectHelper.EventSig())
     val mem      = MemIO()
     val tlb      = if (config.functions.tlb) Some(TLBIO()) else None
     // Processor status
@@ -234,4 +247,5 @@ class RiscvCore(singleInstMode: Option[Inst] = None)(implicit config: RVConfig) 
   io.now      := state
   io.next     := trans.io.next
   io.iFetchpc := trans.io.iFetchpc
+  io.event    := trans.io.event
 }

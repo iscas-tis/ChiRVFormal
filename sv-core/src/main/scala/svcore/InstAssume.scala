@@ -33,7 +33,10 @@ class InstAssume(assumeRange: Seq[String])(implicit config: RVConfig) extends Ra
   when(valid) {
     val base = RVI(inst)
     val withC = if (assumeRange.contains("C")) base || RVC(inst) else base
-    cond := (if (assumeRange.contains("M")) withC || RVM(inst) else withC)
+    val withM = if (assumeRange.contains("M")) withC || RVM(inst) else withC
+    val withB = if (assumeRange.contains("B")) withM || RVB(inst) else withM
+    val withMret = if (assumeRange.contains("MRET")) withB || RVPrivileged.MRET(inst) else withB
+    cond := (if (assumeRange.contains("Zicsr")) withMret || RVZicsr(inst) else withMret)
   }
 
   combAssume.cond := cond

@@ -47,8 +47,8 @@ case class RefConfig(
     csrUpdateSlots: Int = 1,
     assumeRange: Seq[String] = Seq("I", "C", "M")
 ) {
-  require(assumeRange.contains("I") && assumeRange.forall(Set("I", "C", "M")),
-    "assumeRange must include I and may also include C and M")
+  require(assumeRange.contains("I") && assumeRange.forall(Set("I", "C", "M", "B", "MRET", "Zicsr")),
+    "assumeRange must include I and may also include C, M, B, MRET and Zicsr")
 
   def toRVConfig: RVConfig = {
     RVConfig(

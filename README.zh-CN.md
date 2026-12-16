@@ -360,16 +360,14 @@ SystemVerilog Spec Core Generator 1.3
 Usage: sv-cores [options]
 
   -c, --config <file>      path to the configuration file (default: config.json)
-  -m, --model <model>      check model to generate (default: writeback)
+  -m, --model <model>      check model to generate (default: action)
   -t, --target-dir <directory>
                            directory to output the generated SystemVerilog files (default: build)
   -l, --list               show list of supported models
   -h, --help               show list of command-line options
 ```
 
-对于 `Verilog` 的设计，目前仅适配了 `writeback` 参考模型。
-
-可以使用 `-m assume` 来辅助生成指令假设，这需要修改 [InstAssume.scala](sv-core/src/main/scala/svcore/InstAssume.scala) 中的代码，可以使用 [AssumeHelper](#step-3-设置验证条件) 来编写。
+`-m assume` 生成 `InstAssume.sv` 和 `CombAssume.sv`，用于限制有效提交时允许出现的指令。在 `config.json` 中，`extensions` 设置参考模型支持的扩展，`assumeRange` 独立设置允许提交的指令集。
 
 ### Step 3. 连接 DUT 和 参考模型
 

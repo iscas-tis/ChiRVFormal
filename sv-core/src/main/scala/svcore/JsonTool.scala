@@ -44,8 +44,12 @@ case class RefConfig(
     formal: Seq[String] = Seq.empty,
     regDelay: Boolean = true,
     singleInstMode: Option[String] = None,
-    csrUpdateSlots: Int = 1
+    csrUpdateSlots: Int = 1,
+    assumeRange: Seq[String] = Seq("I", "C", "M")
 ) {
+  require(assumeRange.contains("I") && assumeRange.forall(Set("I", "C", "M")),
+    "assumeRange must include I and may also include C and M")
+
   def toRVConfig: RVConfig = {
     RVConfig(
       XLEN = xlen,

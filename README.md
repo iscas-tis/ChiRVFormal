@@ -215,12 +215,14 @@ SystemVerilog Spec Core Generator 1.3
 Usage: sv-cores [options]
 
   -c, --config <file>      path to the configuration file (default: config.json)
-  -m, --model <model>      check model to generate (default: writeback)
+  -m, --model <model>      check model to generate (default: action)
   -t, --target-dir <directory>
                            directory to output the generated SystemVerilog files (default: build)
   -l, --list               show list of supported models
   -h, --help               show list of command-line options
 ```
+
+`-m assume` generates `InstAssume.sv` and `CombAssume.sv` to restrict which instructions may appear at a valid commit. In `config.json`, `extensions` specifies the extensions supported by the reference model, and `assumeRange` independently specifies which instructions may be committed.
 
 ### 3. Run SymbiYosys
 

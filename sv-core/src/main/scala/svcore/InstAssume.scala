@@ -21,7 +21,7 @@ class CombAssume extends ExtModule with HasExtModuleInline {
   )
 }
 
-class InstAssume(implicit config: RVConfig) extends RawModule {
+class InstAssume(assumeRange: Seq[String])(implicit config: RVConfig) extends RawModule {
   implicit val XLEN: Int = config.XLEN
 
   val valid      = IO(Input(Bool()))
@@ -31,13 +31,9 @@ class InstAssume(implicit config: RVConfig) extends RawModule {
   val cond = WireDefault(true.B)
 
   when(valid) {
-    // change here to add more instructions to be assumed
-
-    cond := RVI(inst) ||
-      RVC(inst) ||
-      RVM(inst)
-
-    // cond := RVI(inst) || RVB(inst) || RVPrivileged.MRET(inst) || RVZicsr(inst)
+    val base = RVI(inst)
+    val withC = if (assumeRange.contains("C")) base || RVC(inst) else base
+    cond := (if (assumeRange.contains("M")) withC || RVM(inst) else withC)
   }
 
   combAssume.cond := cond

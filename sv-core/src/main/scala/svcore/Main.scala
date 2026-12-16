@@ -68,7 +68,7 @@ object Main extends App {
             case "state" => println("state model is not supported yet.")
             case "assume" =>
               chiselStage.emitSystemVerilog(
-                new InstAssume()(config.toRVConfig),
+                new InstAssume(config.assumeRange)(config.toRVConfig),
                 Array(
                   "--target-dir",
                   args.targetDir,

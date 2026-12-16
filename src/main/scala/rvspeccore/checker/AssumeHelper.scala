@@ -81,9 +81,7 @@ object RVI extends AssumeHelper with spec.instset.IBaseInsts {
     List(LWU, LD, SD)
   )
   val other = AssumeHelper(
-    // FIXME: FENCE will occurs exception when verify
-    // List(FENCE, ECALL, EBREAK)
-    List(ECALL, EBREAK)
+    List(FENCE, ECALL, EBREAK)
   )
 
   val partition = List(regImm, regReg, control, loadStore, other)

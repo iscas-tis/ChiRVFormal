@@ -133,13 +133,14 @@ class CheckerWithState(
        * tlbLoadQueuess(1) -> level 1
        * tlbLoadQueuess(2) -> level 0
        */
-      val tlbLoadQueues = Seq.fill(3)(Module(new Queue(new StoreOrLoadInfoTLB, 1, true, true)))
+      val tlbLoadQueues = Seq.fill(6)(Module(new Queue(new StoreOrLoadInfoTLB, 1, true, true)))
       // initial the queue
-      for (i <- 0 until 3) {
-        tlbLoadQueues(i).io.enq.valid      := io.dtlbmem.get.read.valid && (io.dtlbmem.get.read.level === (2 - i).U)
-        tlbLoadQueues(i).io.enq.bits.addr  := io.dtlbmem.get.read.addr
-        tlbLoadQueues(i).io.enq.bits.data  := io.dtlbmem.get.read.data
-        tlbLoadQueues(i).io.enq.bits.level := io.dtlbmem.get.read.level
+      for (i <- 0 until 6) {
+        val source = if (i < 3) io.dtlbmem.get else io.itlbmem.get
+        tlbLoadQueues(i).io.enq.valid      := source.read.valid && (source.read.level === (2 - i % 3).U)
+        tlbLoadQueues(i).io.enq.bits.addr  := source.read.addr
+        tlbLoadQueues(i).io.enq.bits.data  := source.read.data
+        tlbLoadQueues(i).io.enq.bits.level := source.read.level
 
         tlbLoadQueues(i).io.deq.ready           := specCore.io.tlb.get.Anotherread(i).valid || ignoreMem
         specCore.io.tlb.get.Anotherread(i).data := tlbLoadQueues(i).io.deq.bits.data
@@ -165,8 +166,8 @@ class CheckerWithState(
 
     // next csr:
     if (config.formal.checkCSRs) {
-      io.state.privilege.csr.checkTable.zip(specCore.io.next.privilege.csr.checkTable).foreach {
-        case (dut, spec) => assert(regDelay(dut) === regDelay(spec))
+      io.state.privilege.csr.checkTable.zip(specCore.io.next.privilege.csr.checkTable).foreach { case (dut, spec) =>
+        assert(regDelay(dut) === regDelay(spec))
       }
     }
   }
@@ -286,13 +287,14 @@ class CheckerWithAction(
        * tlbLoadQueuess(1) -> level 1
        * tlbLoadQueuess(2) -> level 0
        */
-      val tlbLoadQueues = Seq.fill(3)(Module(new Queue(new StoreOrLoadInfoTLB, 1, true, true)))
+      val tlbLoadQueues = Seq.fill(6)(Module(new Queue(new StoreOrLoadInfoTLB, 1, true, true)))
       // initial the queue
-      for (i <- 0 until 3) {
-        tlbLoadQueues(i).io.enq.valid      := io.dtlbmem.get.read.valid && (io.dtlbmem.get.read.level === (2 - i).U)
-        tlbLoadQueues(i).io.enq.bits.addr  := io.dtlbmem.get.read.addr
-        tlbLoadQueues(i).io.enq.bits.data  := io.dtlbmem.get.read.data
-        tlbLoadQueues(i).io.enq.bits.level := io.dtlbmem.get.read.level
+      for (i <- 0 until 6) {
+        val source = if (i < 3) io.dtlbmem.get else io.itlbmem.get
+        tlbLoadQueues(i).io.enq.valid      := source.read.valid && (source.read.level === (2 - i % 3).U)
+        tlbLoadQueues(i).io.enq.bits.addr  := source.read.addr
+        tlbLoadQueues(i).io.enq.bits.data  := source.read.data
+        tlbLoadQueues(i).io.enq.bits.level := source.read.level
 
         tlbLoadQueues(i).io.deq.ready   := specTlb.get.Anotherread(i).valid || ignoreMem
         specTlb.get.Anotherread(i).data := tlbLoadQueues(i).io.deq.bits.data

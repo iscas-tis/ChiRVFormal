@@ -191,13 +191,6 @@ trait MMU extends BaseCore with ExceptionSupport {
     tlb.get.Anotherwrite(0).data     := data
   }
 
-  def LegalAddrStep5(isiFetch: Bool): Bool = {
-    // For inst translate
-    val sum = now.privilege.csr.mstatus.asTypeOf((new MstatusStruct)).sum
-    sum.asBool || isiFetch
-    // true.B
-  }
-
   def LegalAddrStep5(isiFetch: Bool, privMode: UInt, missflag: PTEFlag, accsessType: UInt): Bool = {
     // FIXME: 需要进一步改这个函数 看手册哈
     val mstatus_mxr = now.privilege.csr.mstatus.asTypeOf((new MstatusStruct)).mxr.asBool
@@ -273,17 +266,15 @@ trait MMU extends BaseCore with ExceptionSupport {
     // false.B
   }
 
+  // Compose in the PPN domain. Superpage masks count 9-bit VPN fields,
+  // not byte-address bits; preserve the full 44-bit physical page number.
+  def composePageAddress(ppn: UInt, addr: UInt, level: UInt): UInt = {
+    val translatedPPN = (ppn & ~maskPPN(level)) | (addr(38, 12) & maskVPN(level))
+    Cat(translatedPPN, addr(11, 0))
+  }
+
   def AddrRSWLegal(addr: UInt): Bool = {
-    // FIXME: 需要修一下
-    // 前几位是不是好的 + PMAPMP Check
-    val flag = Wire(Bool())
-    // when((addr << (64 - 39)) >> (63 - 39) === addr){
-    //     flag := true.B
-    // }.otherwise{
-    //     flag := false.B
-    // }
-    flag := true.B
-    flag
+    if (XLEN == 64) addr(63, 39) === Fill(25, addr(38)) else true.B
   }
 
   def PageTableWalk(addr: UInt, accsessType: UInt, privMode: UInt): (Bool, UInt) = {
@@ -393,9 +384,7 @@ trait MMU extends BaseCore with ExceptionSupport {
             // val adada_addr = ((Cat((LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn),0.U(12.W)) & (~maskPPN(successLevel)))) | (addr & maskVPN(successLevel))
             // printf("[Debug]Final success ppn:%x addr:%x trans:%x\n", LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn, addr, adada_addr)
             // finaladdr := "h0000_0000_8000_0000".U | addr
-            finaladdr := ((Cat((LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn), addr(11, 0)) & (~maskPPN(
-              successLevel
-            )))) | (addr & maskVPN(successLevel))
+            finaladdr := composePageAddress(LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn, addr, successLevel)
           }
         }.otherwise {
           // 又失败了
@@ -494,7 +483,14 @@ trait MMU extends BaseCore with ExceptionSupport {
       when(~(successLevel === 3.U)) {
         // 翻译暂时成功了
         // printf("[Debug]PTE Success\n")
-        when(LegalAddrStep5(true.B)) {
+        when(
+          LegalAddrStep5(
+            true.B,
+            now.privilege.mode,
+            LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).flag.asTypeOf(new PTEFlag()),
+            0.U
+          )
+        ) {
           // 检测超大页
           // printf("[Debug]Legal Address Step5 True\n")
           when(IsSuperPage(LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn, successLevel)) {
@@ -508,9 +504,7 @@ trait MMU extends BaseCore with ExceptionSupport {
             // val adada_addr = ((Cat((LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn),0.U(12.W)) & (~maskPPN(successLevel)))) | (addr & maskVPN(successLevel))
             // printf("[Debug]Final success ppn:%x addr:%x trans:%x\n", LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn, addr, adada_addr)
             // finaladdr := "h0000_0000_8000_0000".U | addr
-            finaladdr := ((Cat((LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn), addr(11, 0)) & (~maskPPN(
-              successLevel
-            )))) | (addr & maskVPN(successLevel))
+            finaladdr := composePageAddress(LevelVec(successLevel).pte.asTypeOf(new SV39PTE()).ppn, addr, successLevel)
           }
         }.otherwise {
           // 又失败了

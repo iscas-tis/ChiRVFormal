@@ -119,18 +119,12 @@ trait CSRInfos {
     mstatus => {
       implicit val XLEN = config.XLEN
       val mstatusOld    = WireInit(mstatus.asTypeOf(new MstatusStruct))
-      // mstatusOld.mpp := "b11".U
-      // if (XLEN == 64){
-      //   // FIXME: nutshell 认为u mode 的uxl为全0 存疑 暂时修改参考模型 使其不报错
-      //   if(config.CSRMisaExtList.contains('S')){
-      //     mstatusOld.sxl := "b10".U
-      //   }
-      //   if(config.CSRMisaExtList.contains('U')){
-      //     mstatusOld.uxl := "b10".U
-      //   }
-      // }
-      // FIXME: 临时mpp只能为M状态 之后要时刻保持其值为能够支持的状态
-      // 需要读Config来继续进行 当前三个模式都有 所以这一行要注释掉
+      // MPP is WARL: never admit the reserved value 2 or an absent mode.
+      val requestedMPP = mstatus.asTypeOf(new MstatusStruct).mpp
+      val implementedMPP = requestedMPP === PrivilegeLevel.Machine.asUInt ||
+        (config.extensions.S.B && requestedMPP === PrivilegeLevel.Supervisor.asUInt) ||
+        (config.extensions.U.B && requestedMPP === PrivilegeLevel.User.asUInt)
+      when(!implementedMPP) { mstatusOld.mpp := PrivilegeLevel.Machine.asUInt }
       val mstatusNew = Cat(mstatusOld.fs === "b11".U, mstatusOld.asUInt(XLEN - 2, 0))
       mstatusNew
     }
@@ -212,9 +206,14 @@ trait CSRInfos {
 
   // - Supervisor Trap Handling
   val sscratch = CSRInfo("h140") // TODO
-  val sepc     = CSRInfo("h141") // TODO
-  val scause   = CSRInfo("h142") // TODO
-  val stval    = CSRInfo("h143") // TODO
+  val sepc = CSRInfo(
+    "h141",
+    rmask = config => ((BigInt(1) << config.XLEN) - 2).U(config.XLEN.W),
+    wmask = config => ((BigInt(1) << config.XLEN) - 2).U(config.XLEN.W),
+    wse = Some(config => value => value & ((BigInt(1) << config.XLEN) - 2).U(config.XLEN.W))
+  )
+  val scause = CSRInfo("h142") // TODO
+  val stval  = CSRInfo("h143") // TODO
   // MaskedRegMap(Sip, mip.asUInt, sipMask, MaskedRegMap.Unwritable, sipMask),
   val sip = CSRInfo(
     "h144",
@@ -594,17 +593,38 @@ class CSR()(implicit config: RVConfig) extends Bundle with IgnoreSeqInBundle {
   // CSR comparison order. The instruction decoder uses the full table below.
   def checkTable: Seq[UInt] = {
     val machine = Seq(
-      misa, mvendorid, marchid, mimpid, mhartid,
+      misa,
+      mvendorid,
+      marchid,
+      mimpid,
+      mhartid,
       // mconfigptr,
-      mstatus, mscratch, mtvec, mcounteren, mip, mie, mepc, mcause, mtval,
+      mstatus,
+      mscratch,
+      mtvec,
+      mcounteren,
+      mip,
+      mie,
+      mepc,
+      mcause,
+      mtval
       // mstatush, menvcfg, menvcfgh, mseccfg, mseccfgh,
       // mcycle, minstret, mcycleh, minstreth, mcountinhibit,
       // mhpmcounter, mhpmcounterh, mhpmevent, mhpmeventh,
     )
     val supervisor = Seq(
-      medeleg, mideleg, scounteren, scause, stvec, sepc, stval,
-      mstatus, mie, mip, // sstatus, sie, sip
-      sscratch, satp,
+      medeleg,
+      mideleg,
+      scounteren,
+      scause,
+      stvec,
+      sepc,
+      stval,
+      mstatus,
+      mie,
+      mip, // sstatus, sie, sip
+      sscratch,
+      satp
       // senvcfg, scountinhibit, stimecmp, stimecmph,
     )
     machine ++ (if (config.extensions.S) supervisor else Seq.empty) ++

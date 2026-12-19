@@ -33,13 +33,13 @@ trait CSRSupport extends BaseCore with ExceptionSupport with CheckTool {
 
       // special read
       switch(addr) {
-        is(CSRInfos.mepc.addr) {
+        is(CSRInfos.mepc.addr, CSRInfos.sepc.addr) {
           // - 3.1.14 Machine Exception Program Counter (mepc)
           // : If an implementation allows IALIGN to be either 16 or 32 (by
           // : changing CSR misa, for example), then, whenever IALIGN=32, bit
           // : mepc[1] is masked on reads so that it appears to be 0.
           when(now.privilege.csr.IALIGN === 32.U(8.W)) {
-            rData := Cat(Fill(MXLEN - 2, 1.U(1.W)), 0.U(2.W)) & now.privilege.csr.mepc(MXLEN - 1, 0)
+            rData := Cat(Fill(MXLEN - 2, 1.U(1.W)), 0.U(2.W)) & nowCSR(MXLEN - 1, 0)
           }
         }
       }
@@ -65,9 +65,19 @@ trait CSRSupport extends BaseCore with ExceptionSupport with CheckTool {
         when(addr === info.addr) {
           // printf("[Debug]Find ADDR, %x %x\n", (info.wfn != null).B, (info.wmask != UnwritableMask).B)
           if (info.wse.isDefined && info.wmask(config) != UnwritableMask) {
-            nextCSR := info.wse.get(config)((nowCSR & ~info.wmask(config)) | (data & info.wmask(config)))
-            accessCsr(addr, nextCSR)
-            // printf("[Debug]CSR_Write:(Addr: %x, nowCSR: %x, nextCSR: %x)\n", addr, nowCSR, nextCSR)
+            val candidate = info.wse.get(config)((nowCSR & ~info.wmask(config)) | (data & info.wmask(config)))
+            def assignCandidate(): Unit = {
+              nextCSR := candidate
+              accessCsr(addr, nextCSR)
+            }
+            // Only SATP needs this gate; do not replicate it across every CSR.
+            if (info eq CSRInfos.satp) {
+              val supported = if (XLEN == 64) {
+                candidate(63, 60) === 0.U || (config.functions.tlb.B && candidate(63, 60) === 8.U)
+              } else { !candidate(31) } // no Sv32 walker is implemented
+              when(supported) { assignCandidate() }
+            } else { assignCandidate() }
+
           } else {
             // if write, this will has exception
           }
@@ -89,7 +99,8 @@ trait CSRSupport extends BaseCore with ExceptionSupport with CheckTool {
       val mstatusNew = WireInit(now.privilege.csr.mstatus.asTypeOf(new MstatusStruct))
       mstatusNew.mie      := mstatusOld.mpie
       next.privilege.mode := mstatusOld.mpp
-      mstatusNew.mpie     := true.B
+      when(mstatusOld.mpp =/= PrivilegeLevel.Machine.asUInt) { mstatusNew.mprv := 0.U }
+      mstatusNew.mpie := true.B
       // printf("MRET Mstatus: %x, Mode: %x\n", mstatusOld.asUInt, privilegeMode)
       if (config.csr.MisaExtList.contains('U')) {
         mstatusNew.mpp := PrivilegeLevel.User.asUInt
@@ -99,7 +110,13 @@ trait CSRSupport extends BaseCore with ExceptionSupport with CheckTool {
       next.privilege.csr.mstatus := mstatusNew.asUInt
       retTarget                  := next.privilege.csr.mepc(VAddrBits - 1, 0)
       // printf("nextpc1:%x\n",now.privilege.csr.mepc)
-      setPC(now.privilege.csr.mepc)
+      setPC(
+        Mux(
+          now.privilege.csr.IALIGN === 32.U,
+          now.privilege.csr.mepc & ~3.U(XLEN.W),
+          now.privilege.csr.mepc & ~1.U(XLEN.W)
+        )
+      )
       // printf("nextpc2:%x\n",next.pc)
     }.otherwise {
       raiseException(MExceptionCode.illegalInstruction)
@@ -127,7 +144,13 @@ trait CSRSupport extends BaseCore with ExceptionSupport with CheckTool {
       next.privilege.csr.mstatus := mstatusNew.asUInt
       retTarget                  := next.privilege.csr.sepc(VAddrBits - 1, 0)
       // printf("nextpc1:%x\n",now.privilege.csr.sepc)
-      setPC(next.privilege.csr.sepc)
+      setPC(
+        Mux(
+          now.privilege.csr.IALIGN === 32.U,
+          now.privilege.csr.sepc & ~3.U(XLEN.W),
+          now.privilege.csr.sepc & ~1.U(XLEN.W)
+        )
+      )
       // printf("nextpc2:%x\n",next.pc)
       // printf("next mstatus:%x\n", next.privilege.csr.mstatus)
     }

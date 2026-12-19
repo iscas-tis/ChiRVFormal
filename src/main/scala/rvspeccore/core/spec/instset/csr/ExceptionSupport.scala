@@ -179,7 +179,7 @@ trait ExceptionSupport extends BaseCore with CheckTool {
       // printf("[Debug]Mtval:%x\n", next.privilege.csr.mtval)
       // common part
       next.privilege.csr.mcause := Cat(0.U, zeroExt(exceptionCode, MXLEN - 1))
-      next.privilege.csr.mepc   := now.pc
+      next.privilege.csr.mepc   := now.pc & ~1.U(XLEN.W)
       mstatusNew.mpp            := now.privilege.mode
       mstatusNew.mpie           := mstatusOld.mie
       mstatusNew.mie            := false.B
@@ -197,8 +197,7 @@ trait ExceptionSupport extends BaseCore with CheckTool {
           //   .otherwise { next.privilege.csr.mtval := io.inst(31, 0) }
         }
         is(MExceptionCode.instructionAccessFault.U) {
-          when(inst(1, 0) =/= "b11".U(2.W)) { next.privilege.csr.mtval := inst(15, 0) }
-            .otherwise { next.privilege.csr.mtval := inst(31, 0) }
+          next.privilege.csr.mtval := now.pc
         }
         is(MExceptionCode.environmentCallFromMmode.U) {
           next.privilege.csr.mtval := 0.U
@@ -247,7 +246,7 @@ trait ExceptionSupport extends BaseCore with CheckTool {
       // common part
       next.privilege.csr.scause := Cat(false.B, zeroExt(exceptionCode, MXLEN - 1))
       // printf("[Debug]:scause %x, normal %x \n", next.privilege.csr.scause, Cat(false.B, zeroExt(exceptionCode, MXLEN - 1)))
-      next.privilege.csr.sepc    := now.pc
+      next.privilege.csr.sepc    := now.pc & ~1.U(XLEN.W)
       mstatusNew.spp             := now.privilege.mode
       mstatusNew.spie            := mstatusOld.sie
       mstatusNew.sie             := false.B
@@ -268,13 +267,11 @@ trait ExceptionSupport extends BaseCore with CheckTool {
             .otherwise { next.privilege.csr.stval := inst(31, 0) }
         }
         is(MExceptionCode.instructionAccessFault.U) {
-          when(inst(1, 0) =/= "b11".U(2.W)) { next.privilege.csr.stval := inst(15, 0) }
-            .otherwise { next.privilege.csr.stval := inst(31, 0) }
+          next.privilege.csr.stval := now.pc
         }
         // 实际上是S Mode
         is(MExceptionCode.breakpoint.U) {
-          when(inst(1, 0) =/= "b11".U(2.W)) { next.privilege.csr.stval := inst(15, 0) }
-            .otherwise { next.privilege.csr.stval := inst(31, 0) }
+          next.privilege.csr.stval := 0.U // permitted uninformative breakpoint value
         }
         is(MExceptionCode.environmentCallFromMmode.U) {
           // FIXME: 很奇怪 把这个删了代码就不能跑了 无法理解

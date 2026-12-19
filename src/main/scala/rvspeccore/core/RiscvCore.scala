@@ -21,7 +21,6 @@ abstract class BaseCore()(implicit val config: RVConfig) extends Module {
   // internal signals
   val inst  = Wire(UInt(32.W))
   val setpc = Wire(Bool())
-
 }
 class CommitIO(implicit XLEN: Int) extends Bundle {
   val exception = Bool()
@@ -150,7 +149,7 @@ class RiscvTrans(singleInstMode: Option[Inst] = None)(implicit config: RVConfig)
   when(io.valid) {
     // CSR
     // TODO: merge into a function?
-
+    // next.privilege.csr.mcycle := now.privilege.csr.mcycle + 1.U
     exceptionSupportInit()
 
     if (!config.functions.tlb) {
@@ -209,11 +208,8 @@ class RiscvTrans(singleInstMode: Option[Inst] = None)(implicit config: RVConfig)
   io.event := 0.U.asTypeOf(new ConnectHelper.EventSig())
   when(commit.exception) {
     io.event.valid := true.B
-    io.event.cause := Mux(
-      next.privilege.mode === PrivilegeLevel.Supervisor.asUInt,
-      next.privilege.csr.scause,
-      next.privilege.csr.mcause
-    )
+    io.event.cause := Mux(next.privilege.mode === PrivilegeLevel.Supervisor.asUInt,
+                          next.privilege.csr.scause, next.privilege.csr.mcause)
     io.event.exceptionPC   := now.pc
     io.event.exceptionInst := inst
   }
@@ -246,37 +242,10 @@ class RiscvCore(singleInstMode: Option[Inst] = None)(implicit config: RVConfig) 
   trans.io.tlb.map(_ <> io.tlb.get)
 
   trans.io.now := state
-  // Hardware counters advance on reference clock edges, independently of the
-  // pure instruction transformer. CSR reads observe the pre-edge counter word.
-  val stepped        = WireInit(trans.io.next)
-  val op             = io.inst(14, 12)
-  val csrInstruction = op === 1.U || op === 2.U || op === 3.U || op === 5.U || op === 6.U || op === 7.U
-  val requestsWrite  = op === 1.U || op === 5.U || io.inst(19, 15) =/= 0.U
-  val csrWrite = io.valid && !trans.io.commit.exception && trans.io.commit.csrWr && csrInstruction && requestsWrite
-  val cycleWritten = csrWrite && (trans.io.commit.csrAddr === CSRInfos.mcycle.addr ||
-    trans.io.commit.csrAddr === CSRInfos.mcycleh.addr)
-  val instretWritten = csrWrite && (trans.io.commit.csrAddr === CSRInfos.minstret.addr ||
-    trans.io.commit.csrAddr === CSRInfos.minstreth.addr)
-  val cycle =
-    if (XLEN == 32) Cat(state.privilege.csr.mcycleh, state.privilege.csr.mcycle)
-    else state.privilege.csr.mcycle
-  val instret =
-    if (XLEN == 32) Cat(state.privilege.csr.minstreth, state.privilege.csr.minstret)
-    else state.privilege.csr.minstret
-  when(!cycleWritten && !state.privilege.csr.mcountinhibit(0)) {
-    val value = cycle + 1.U
-    stepped.privilege.csr.mcycle                  := value(XLEN - 1, 0)
-    if (XLEN == 32) stepped.privilege.csr.mcycleh := value(63, 32)
-  }
-  when(io.valid && !trans.io.commit.exception && !instretWritten && !state.privilege.csr.mcountinhibit(2)) {
-    val value = instret + 1.U
-    stepped.privilege.csr.minstret                  := value(XLEN - 1, 0)
-    if (XLEN == 32) stepped.privilege.csr.minstreth := value(63, 32)
-  }
-  state := Mux(io.sync.valid, io.sync.bits, stepped)
+  state        := Mux(io.sync.valid, io.sync.bits, trans.io.next)
 
   io.now      := state
-  io.next     := stepped
+  io.next     := trans.io.next
   io.iFetchpc := trans.io.iFetchpc
   io.event    := trans.io.event
 }

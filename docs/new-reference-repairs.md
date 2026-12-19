@@ -19,48 +19,62 @@ for the repaired reference source.
 | SEPC bit0 was writable/readable | Mask bit0 and apply a clearing write side effect. With IALIGN32, mask bit1 on reads and exception returns. Trap EPC saves clear bit0. |
 | Reserved or absent MPP values were retained | Normalize unsupported MPP encodings to implemented M mode. Preserve supported U/S/M encodings. |
 | MRET below M retained MPRV | Clear MPRV when the destination privilege is below M; preserve it when returning to M. |
-| Counters did not automatically advance | Count every RiscvCore clock in mcycle, and only valid nonexceptional instructions in minstret. Honor mcountinhibit.CY/IR, explicit CSR-write priority, 64-bit wrapping, and RV32 low/high carry. |
 | Instruction access-fault trap values contained instruction bits | Use the faulting instruction's current virtual PC instead of instruction encoding. The present interface does not separately report a later halfword fetch fault address. |
 | Delegated breakpoint STVAL contained the EBREAK encoding | Select the architecturally permitted uninformative zero value, consistently with machine breakpoint handling. |
 | ITLB PTE data ports3–5 remained invalid | Connect separate level-filtered instruction queues in both CheckerWithState and CheckerWithAction, using the existing ITLB report input. CheckerWithResult remains a wrapper. |
 
 SATP filtering is selected statically for its CSR entry, rather than replicated
-across every CSR. RiscvTrans preserves pure instruction effects; RiscvCore adds
-clock/retirement counting using the existing commit signals, without new ports.
+across every CSR. Other repairs above remain in place.
 
-## Regression coverage
+## NutCore counter/time/performance verification boundary
 
-`ReferenceRepairRegressionSpec` exercises actual `PageTableWalk`,
-`PageTableWalkIFetch`, and `RiscvTrans` implementations:
+NutCore enables the optional `IgnoreImplementationCSRs` formal setting. Other
+users retain the original default of checking every selected instruction.
+This setting excludes only the six Zicsr access forms to these address groups:
 
-* 4KiB, 2MiB and 1GiB leaves, positive/negative canonical virtual addresses,
-  high physical PPN bits, and the former `PPN=0, VA=0x1000` 2MiB failure;
-* misaligned 2MiB/1GiB leaves and noncanonical addresses;
-* instruction X permission, U/S isolation, SUM and MXR distinctions;
-* unsupported SATP writes, including a mode changed by CSRRS, and all six CSR
-  operation forms on supported modes;
-* SEPC reads/writes and return alignment, reserved MPP, MRET MPRV, and
-  delegated EBREAK STVAL;
-* RV32/RV64 idle cycles, successful retirement versus exceptions, counter
-  inhibition, explicit writes, old-value reads and low-word carry.
+| Addresses | Excluded implementation-dependent group |
+| --- | --- |
+| 0xC00–0xC1F, 0xC80–0xC9F | cycle/time/instret and user performance counters, including high halves |
+| 0xB00–0xB1F, 0xB80–0xB9F | machine counters and high halves, including platform counter slots |
+| 0x323–0x33F, 0x723–0x73F | machine performance-event selectors and high halves |
+| 0x120, 0x320 | supervisor/machine counter inhibition |
+| 0x321, 0x322, 0x721, 0x722 | cycle/retirement counter configuration and high halves |
+| 0x14D, 0x15D | supervisor timer comparison and high half |
+| 0xDA0 | supervisor performance-counter overflow status |
 
-`CheckerRepairRegressionSpec` drives real instruction PTE reports through both
-checker implementations with DTLB reports inactive. It checks successful fetch,
-nonexecutable-leaf page fault, and recovery using their production assertions.
+The original 34-entry CSR comparison table already omits these counters.
+That alone is insufficient: their reads can affect GPRs and later instructions.
+CheckerWithState therefore uses its existing excluded-instruction sync path:
+it skips the counter instruction's comparisons and imports the supplied DUT
+post-state and next PC. CheckerWithResult keeps its existing wrapper wiring;
+CheckerWithAction skips that instruction's comparisons without stored state.
+Excluded-instruction event reports are also outside this comparison boundary.
+**No correctness claim is made for that instruction's GPR, PC, CSR or trap
+effects, or for the imported state itself.** Checks resume for subsequent
+ordinary instructions relative to that boundary state.
 
-Validation command (Chisel3.6.0, Scala2.12.17):
+No frontend assumption, instruction-domain restriction, arbitrary counter-value
+equality or new DUT assume is added. Identification CSRs, PMP, mstatus/sstatus,
+SATP, trap CSRs, mcounteren and scounteren remain checked. The latter two
+registers' values remain in scope; permission effects on excluded counter
+instructions are not certified. ECALL/MRET/SRET and non-CSR instructions cannot
+be excluded merely because instruction bits resemble a counter address.
 
-```sh
-sbt -batch -J-Xmx8G -J-XX:ActiveProcessorCount=8 \
-  'testOnly rvspeccore.core.ReferenceRepairRegressionSpec rvspeccore.checker.CheckerRepairRegressionSpec rvspeccore.core.CSRAccessRegressionSpec rvspeccore.core.RVConfigSpec rvspeccore.core.Stage12RegressionSpec'
-```
+The automatic mcycle/minstret update introduced in `d0a14a41` is withdrawn.
+Their timing/increment behavior is intentionally outside this project's
+correctness scope, not repaired to force agreement with a particular DUT.
 
-Validation result: **20 tests passed, 0 failed, 5 suites**, including the eight
-existing DIV/C-extension regressions. The test run took 3m25s; sbt's test task
-including compilation took 230s. Only the files changed by this repair were
-formatted. The workspace's pre-existing CSR test edits and staged deletion of
-the historical regression file were preserved; the latter was read from Git
-into an external test source for validation, without restoring it in the worktree.
+## Validation and delivered files
+
+The preceding repair commit `d0a14a41` passed 20 local regressions, including
+eight existing DIV/C-extension cases. That is a historical result, including
+the now-withdrawn counter experiment, not a proof of the current scope policy.
+The two newly added regression source files are removed from the delivered tree
+at the user's request; local validation fixtures and logs remain outside Git.
+The scope policy is validated separately for address boundaries, all six CSR
+forms, the optional flag, and resumption of GPR/CSR checks after synchronization
+through both CheckerWithState and CheckerWithResult. The follow-up run passed
+8 tests in 3 suites, including 5 scope-policy tests; no test source is delivered.
 
 ## Remaining interface and verification limits
 
@@ -70,12 +84,11 @@ into an external test source for validation, without restoring it in the worktre
 * Feeding ITLB queues does not solve missing cached-PTE reports on DUT TLB hits,
   cross-layer bypass on an empty queue, or reference traversal/report ownership.
   These require an explicit checker protocol; no new DUT assumptions are added.
-* Counter values are measured on reference clock boundaries. Their equality to
-  earlier DUT execution-stage samples still needs a proved timing relation;
-  automatic counting alone cannot establish it.
+* Counter/time/performance instructions are deliberately outside the comparison
+  scope described above; no counter timing correctness is claimed.
 * Atomic page-table A/D updates, PMP, complete WARL behavior and every optional
   CSR are not certified by these regressions.
-* A refreshed 91-assertion result requires regenerating the model and migrating
+* A refreshed assertion result requires regenerating the model and migrating
   the proofs; the old generated model is intentionally unchanged.
 
 ## Specification references

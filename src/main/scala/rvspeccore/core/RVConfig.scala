@@ -25,7 +25,7 @@ case class RVConfig(configs: (String, Any)*) {
     "fakeExtensions" -> "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(_.toString).toSet,
     "initValue"      -> Set("pc", "mstatus", "mtvec"),
     "functions"      -> Set("Privileged", "TLB"),
-    "formal"         -> Set("ArbitraryRegFile", "CheckMem", "CheckNPC", "CheckCSRs")
+    "formal"         -> Set("ArbitraryRegFile", "CheckMem", "CheckNPC", "CheckCSRs", "IgnoreImplementationCSRs")
   )
   private val cfgs = configs.toMap
 
@@ -129,10 +129,11 @@ case class RVConfig(configs: (String, Any)*) {
       s"Unknown formal in RVConfig: ${(raw.toSet -- acceptKeys("formal")).mkString(",")}"
     )
 
-    val arbitraryRegFile: Boolean = raw.contains("ArbitraryRegFile")
-    val checkMem: Boolean         = raw.contains("CheckMem")
-    val checkNPC: Boolean         = raw.contains("CheckNPC")
-    val checkCSRs: Boolean        = raw.contains("CheckCSRs")
+    val arbitraryRegFile: Boolean         = raw.contains("ArbitraryRegFile")
+    val checkMem: Boolean                 = raw.contains("CheckMem")
+    val checkNPC: Boolean                 = raw.contains("CheckNPC")
+    val checkCSRs: Boolean                = raw.contains("CheckCSRs")
+    val ignoreImplementationCSRs: Boolean = raw.contains("IgnoreImplementationCSRs")
   }
 
   require(

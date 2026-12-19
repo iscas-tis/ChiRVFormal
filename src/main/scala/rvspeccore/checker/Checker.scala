@@ -73,7 +73,11 @@ class CheckerWithState(
   })
   // TODO: io.result has .internal states now, consider use it or not
 
-  val checkInst = io.instCommit.valid && (singleInstMode match {
+  val ignoredCSR =
+    if (config.formal.ignoreImplementationCSRs)
+      ImplementationCSRScope.instruction(io.instCommit.inst)
+    else false.B
+  val checkInst = io.instCommit.valid && !ignoredCSR && (singleInstMode match {
     case Some(inst) => inst(io.instCommit.inst)
     case None       => true.B
   })
@@ -172,7 +176,10 @@ class CheckerWithState(
     }
   }
   // Check both one-sided and simultaneous synchronous traps.
-  when(regDelay(io.event.valid) || regDelay(specCore.io.event.valid)) {
+  when(
+    !regDelay(io.instCommit.valid && ignoredCSR) &&
+      (regDelay(io.event.valid) || regDelay(specCore.io.event.valid))
+  ) {
     assert(regDelay(io.event.valid) === regDelay(specCore.io.event.valid))
     assert(regDelay(io.event.intrNO) === regDelay(specCore.io.event.intrNO))
     assert(regDelay(io.event.cause) === regDelay(specCore.io.event.cause))
@@ -220,7 +227,11 @@ class CheckerWithAction(
     val itlbmem    = if (config.formal.checkMem && config.functions.tlb) Some(Input(new TLBSig)) else None
   })
 
-  val checkInst = io.instCommit.valid && (singleInstMode match {
+  val ignoredCSR =
+    if (config.formal.ignoreImplementationCSRs)
+      ImplementationCSRScope.instruction(io.instCommit.inst)
+    else false.B
+  val checkInst = io.instCommit.valid && !ignoredCSR && (singleInstMode match {
     case Some(inst) => inst(io.instCommit.inst)
     case None       => true.B
   })
